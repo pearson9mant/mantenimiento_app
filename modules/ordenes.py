@@ -2303,3 +2303,35 @@ def obtener_fotos_ot(numero_ot):
     conn.close()
 
     return datos
+
+# Planificación independiente del estado y del origen.
+def obtener_periodos_ot():
+    conn = conectar()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT id, periodo_planificacion FROM ordenes_trabajo")
+        return dict(cur.fetchall())
+    finally:
+        conn.close()
+
+
+def actualizar_periodo_ot(id_orden, periodo):
+    if periodo not in ("Habitual", "Navidad", "Verano"):
+        raise ValueError("Periodo no válido")
+    from modules.corazon_sistema import calcular_tipo_prioridad, _riesgo_operativo_critico_corazon
+    conn = conectar()
+    try:
+        cur = conn.cursor()
+        cur.execute(_sql("SELECT numero_ot, area, descripcion, prioridad, origen, estado FROM ordenes_trabajo WHERE id = ?"), (id_orden,))
+        fila = cur.fetchone()
+        if not fila:
+            return False
+        datos = dict(zip(("numero_ot", "area", "descripcion", "prioridad", "origen", "estado"), fila))
+        if periodo != "Habitual" and (calcular_tipo_prioridad(datos) in ("Sanitaria", "Urgente", "Preventiva") or _riesgo_operativo_critico_corazon(datos)["critico"] or str(datos["estado"]).lower() not in ("abierta", "en pausa", "pendiente material")):
+            raise ValueError("Esta OT no puede aplazarse por su prioridad, tipo o estado.")
+        cur.execute(_sql("UPDATE ordenes_trabajo SET periodo_planificacion = ? WHERE id = ? AND estado = ?"), (periodo, id_orden, datos["estado"]))
+        ok = cur.rowcount == 1
+        conn.commit()
+        return ok
+    finally:
+        conn.close()
