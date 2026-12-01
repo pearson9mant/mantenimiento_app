@@ -72,6 +72,7 @@ def asegurar_columnas_observaciones_estado():
         ("coste_final", "REAL DEFAULT 0"),
         ("foto", "TEXT"),
         ("fecha_compartida", "TEXT"),
+        ("periodo_planificacion", "TEXT DEFAULT 'Habitual'"),
 
         # GESTIONES EXTERNAS SIN PERDER EL OPERARIO TÉCNICO ORIGINAL
         ("gestor_externo", "TEXT"),
@@ -1517,7 +1518,7 @@ def finalizar_orden(id_orden, observaciones=""):
                    gestor_externo, fecha_envio_gestion_externa, motivo_gestion_externa,
                    origen_tabla, origen_id, id_punto_legionella, id_tarea_legionella,
                    id_preventivo, id_incidencia,
-                   planta, fecha_compartida
+                   planta, fecha_compartida, periodo_planificacion
             FROM ordenes_trabajo
             WHERE id = ?
         """), (id_orden,))
@@ -1543,7 +1544,7 @@ def finalizar_orden(id_orden, observaciones=""):
             gestor_externo, fecha_envio_gestion_externa, motivo_gestion_externa,
             origen_tabla, origen_id, id_punto_legionella, id_tarea_legionella,
             id_preventivo, id_incidencia,
-            planta, fecha_compartida
+            planta, fecha_compartida, periodo_planificacion
         ) = orden
 
         if tipo_orden == "Externa":
@@ -1589,9 +1590,9 @@ def finalizar_orden(id_orden, observaciones=""):
                 gestor_externo, fecha_envio_gestion_externa, motivo_gestion_externa,
                 origen_tabla, origen_id, id_punto_legionella,
                 id_tarea_legionella, id_preventivo, id_incidencia, planta,
-                fecha_compartida
+                fecha_compartida, periodo_planificacion
             )
-            VALUES (?, ?, 'Finalizada', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, 'Finalizada', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """), (
             numero_ot, descripcion, fecha_creacion,
             centro, edificio, espacio, area, prioridad, operario, origen,
@@ -1604,7 +1605,7 @@ def finalizar_orden(id_orden, observaciones=""):
             gestor_externo, fecha_envio_gestion_externa, motivo_gestion_externa,
             origen_tabla, origen_id, id_punto_legionella,
             id_tarea_legionella, id_preventivo, id_incidencia, planta,
-            fecha_compartida
+            fecha_compartida, periodo_planificacion
         ))
 
         id_preventivo_real = id_preventivo
