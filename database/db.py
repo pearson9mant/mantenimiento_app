@@ -354,6 +354,10 @@ def inicializar_db():
     _add_column(cursor, "ordenes_trabajo", "fecha_programada", "TEXT")
     _add_column(cursor, "historico_ordenes", "fecha_programada", "TEXT")
 
+    # PLANIFICACIÓN DE VACACIONES (compatible con OT existentes)
+    for tabla in ("ordenes_trabajo", "historico_ordenes"):
+        _add_column(cursor, tabla, "periodo_planificacion", "TEXT DEFAULT 'Habitual'")
+
     # TRAZABILIDAD DE COMPARTICIÓN DE OT
     _add_column(cursor, "ordenes_trabajo", "fecha_compartida", "TEXT")
     _add_column(cursor, "historico_ordenes", "fecha_compartida", "TEXT")
