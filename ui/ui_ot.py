@@ -3769,6 +3769,23 @@ def mostrar_tarjeta_ot(
             f"{espacio_mostrar}"
         )
         st.caption(f"Estado actual: {est}")
+        from modules.ordenes import obtener_periodos_ot, actualizar_periodo_ot
+        periodo_actual = obtener_periodos_ot().get(id_orden) or "Habitual"
+        st.caption(f"Planificación: {periodo_actual}")
+        if rol_actual() == "admin":
+            opciones_periodo = ["Habitual", "Navidad", "Verano"]
+            periodo_nuevo = st.selectbox("Planificación del trabajo", opciones_periodo,
+                index=opciones_periodo.index(periodo_actual) if periodo_actual in opciones_periodo else 0,
+                key=f"periodo_ot_{id_orden}")
+            if periodo_nuevo != periodo_actual and st.button("Guardar planificación", key=f"guardar_periodo_{id_orden}"):
+                try:
+                    if actualizar_periodo_ot(id_orden, periodo_nuevo):
+                        st.session_state["recalcular_corazon"] = True
+                        st.rerun()
+                    else:
+                        st.warning("La OT ha cambiado. Vuelve a abrirla.")
+                except ValueError as exc:
+                    st.warning(str(exc))
 
         if observaciones_estado:
             st.info(f"📝 Observación estado: {observaciones_estado}")
