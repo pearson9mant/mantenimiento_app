@@ -701,7 +701,12 @@ def obtener_ordenes_abiertas_corazon(centro=None, operario=None):
         return df
 
     estados = df["estado"].fillna("").astype(str).str.strip().str.lower()
-    return df[~estados.isin(ESTADOS_CIERRE)].copy()
+    df = df[~estados.isin(ESTADOS_CIERRE)].copy()
+    if "periodo_planificacion" in df.columns and not df.empty:
+        aplazada = df["periodo_planificacion"].isin(["Navidad", "Verano"])
+        critica = df.apply(lambda r: calcular_tipo_prioridad(r) in ("Sanitaria", "Urgente", "Preventiva") or _riesgo_operativo_critico_corazon(r)["critico"], axis=1)
+        df = df[~aplazada | critica].copy()
+    return df
 
 
 def calcular_tipo_prioridad(row):
