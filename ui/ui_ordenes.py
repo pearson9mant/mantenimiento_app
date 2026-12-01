@@ -1056,6 +1056,13 @@ def pantalla_ordenes():
     elif seccion_ordenes == "📄 Activas":
         ordenes = obtener_ordenes()
         ordenes = filtrar_por_operario_obligatorio(ordenes)
+        # Leer los periodos una sola vez, sin cambiar las tuplas de OT.
+        from modules.ordenes import obtener_periodos_ot, actualizar_periodo_ot
+        try:
+            periodos_ot = obtener_periodos_ot()
+        except Exception as exc:
+            periodos_ot = None
+            st.warning(f"Planificación no disponible: {exc}")
 
         if ordenes:
             st.markdown("### 🔎 Buscar órdenes activas")
@@ -1518,6 +1525,34 @@ def pantalla_ordenes():
                                 st.image(foto, use_container_width=True)
                         except Exception:
                             st.caption("📷 Foto no disponible")
+
+                    if periodos_ot is not None:
+                        periodo_actual = periodos_ot.get(id_orden) or "Habitual"
+                        if es_admin():
+                            opciones_periodo = ["Habitual", "Navidad", "Verano"]
+                            periodo_nuevo = st.selectbox(
+                                "Planificación del trabajo",
+                                opciones_periodo,
+                                index=indice_seguro(opciones_periodo, periodo_actual),
+                                key=f"periodo_admin_{id_orden}_{periodo_actual}",
+                                format_func=lambda p: {"Habitual": "🔧 Habitual", "Navidad": "🎄 Navidad", "Verano": "☀️ Verano"}[p],
+                            )
+                            if periodo_nuevo != periodo_actual and st.button(
+                                "Guardar planificación", key=f"guardar_periodo_admin_{id_orden}"
+                            ):
+                                try:
+                                    guardado = actualizar_periodo_ot(id_orden, periodo_nuevo)
+                                except Exception as exc:
+                                    st.warning(f"No se pudo cambiar la planificación: {exc}")
+                                else:
+                                    if guardado:
+                                        limpiar_cache_streamlit()
+                                        st.session_state["recalcular_corazon"] = True
+                                        st.rerun()
+                                    else:
+                                        st.warning("La OT ha cambiado. Vuelve a abrirla.")
+                        else:
+                            st.caption(f"Planificación: {periodo_actual}")
 
                     c2, c3, c4 = st.columns([2, 2, 2])
 
