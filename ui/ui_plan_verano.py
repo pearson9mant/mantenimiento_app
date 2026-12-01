@@ -1280,6 +1280,19 @@ def pantalla_plan_verano():
     ])
 
     with tab_planificacion:
+        st.markdown("### Órdenes aplazadas a vacaciones")
+        periodo = st.radio("Periodo", ["Navidad", "Verano"], horizontal=True, key="periodo_ot_vacaciones")
+        conn = conectar()
+        try:
+            cur = conn.cursor()
+            cur.execute(_sql("SELECT numero_ot, centro, espacio, descripcion, operario, estado FROM ordenes_trabajo WHERE periodo_planificacion = ? ORDER BY centro, id"), (periodo,))
+            filas = cur.fetchall()
+        finally:
+            conn.close()
+        if filas:
+            st.dataframe(pd.DataFrame(filas, columns=["OT", "Centro", "Espacio", "Descripción", "Operario", "Estado"]), use_container_width=True, hide_index=True)
+        else:
+            st.caption("No hay órdenes aplazadas a este periodo.")
         mostrar_planificacion_verano(df)
 
     with tab_terminados:
