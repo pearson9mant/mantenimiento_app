@@ -851,11 +851,18 @@ def filtrar_ordenes_activas_operario(ordenes_activas, filtro):
             and str(o[11] or "").strip().upper() == "LEGIONELLA"
         ]
 
+    if filtro == "🎄 Navidad":
+        from modules.ordenes import obtener_periodos_ot
+        periodos = obtener_periodos_ot()
+        return [o for o in ordenes_activas if periodos.get(o[0]) == "Navidad"]
+
     if filtro == "☀️ Verano":
+        from modules.ordenes import obtener_periodos_ot
+        periodos = obtener_periodos_ot()
         return [
             o for o in ordenes_activas
             if len(o) > 11
-            and str(o[11] or "").strip().upper() == "VERANO"
+            and (str(o[11] or "").strip().upper() == "VERANO" or periodos.get(o[0]) == "Verano")
         ]
 
     if filtro == "Incidencias":
@@ -1788,6 +1795,13 @@ def pantalla_entrada_operario(
     )
 
     if vista == "🎯 Mi jornada":
+        from modules.ordenes import obtener_periodos_ot
+        from modules.corazon_sistema import calcular_tipo_prioridad, _riesgo_operativo_critico_corazon
+        periodos = obtener_periodos_ot()
+        def visible(o):
+            datos = dict(zip(("numero_ot", "descripcion", "area", "prioridad", "origen"), (o[1], o[2], o[8], o[9], o[11])))
+            return periodos.get(o[0]) not in ("Navidad", "Verano") or calcular_tipo_prioridad(datos) in ("Sanitaria", "Urgente", "Preventiva") or _riesgo_operativo_critico_corazon(datos)["critico"]
+        ordenes_activas = [o for o in ordenes_activas if visible(o)]
         pantalla_mi_jornada_operario(
             operario_sel,
             ordenes_activas
@@ -1810,7 +1824,8 @@ def pantalla_listado_ordenes_operario(operario_sel, ordenes_activas):
             "Incidencias",
             "Preventivo",
             "Legionella",
-            "☀️ Verano"
+            "☀️ Verano",
+            "🎄 Navidad"
         ],
         horizontal=True,
         key="filtro_origen_operario"
