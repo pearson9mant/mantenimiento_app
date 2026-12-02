@@ -880,7 +880,7 @@ def filtrar_ordenes_activas_operario(ordenes_activas, filtro):
     return ordenes_activas
 
 
-def mostrar_resumen_ot_operario(fila):
+def mostrar_resumen_ot_operario(fila, periodo=None):
     """
     Muestra una fila ligera de la OT.
     No llama a mostrar_tarjeta_ot ni prepara controles internos.
@@ -933,6 +933,11 @@ def mostrar_resumen_ot_operario(fila):
         st.markdown(
             f"### {icono_estado} {numero_ot or '-'}"
         )
+
+        if periodo == "Navidad":
+            st.markdown(":blue[**🎄 NAVIDAD · Trabajo reservado para vacaciones**]")
+        elif periodo == "Verano" or origen_txt.upper() == "VERANO":
+            st.markdown(":orange[**☀️ VERANO · Trabajo reservado para vacaciones**]")
 
         es_falta_material = normalizar_txt(estado_txt) in [
             "pendiente material",
@@ -1878,8 +1883,10 @@ def pantalla_listado_ordenes_operario(operario_sel, ordenes_activas):
         f"de {total_ordenes} órdenes."
     )
 
+    from modules.ordenes import obtener_periodos_ot
+    periodos = obtener_periodos_ot()
     for fila in ordenes_pagina:
-        mostrar_resumen_ot_operario(fila)
+        mostrar_resumen_ot_operario(fila, periodo=periodos.get(fila[0]))
 
 
 def pantalla_trabajar_ot_operario(operario_sel, ordenes_activas):
