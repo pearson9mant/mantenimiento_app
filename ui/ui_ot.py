@@ -3771,7 +3771,12 @@ def mostrar_tarjeta_ot(
         st.caption(f"Estado actual: {est}")
         from modules.ordenes import obtener_periodos_ot, actualizar_periodo_ot
         periodo_actual = obtener_periodos_ot().get(id_orden) or "Habitual"
-        st.caption(f"Planificación: {periodo_actual}")
+        if periodo_actual == "Navidad":
+            st.markdown(":blue[**🎄 NAVIDAD · Trabajo reservado para vacaciones**]")
+        elif periodo_actual == "Verano" or str(origen or "").strip().upper() == "VERANO":
+            st.markdown(":orange[**☀️ VERANO · Trabajo reservado para vacaciones**]")
+        else:
+            st.caption(f"Planificación: {periodo_actual}")
         if rol_actual() == "admin":
             opciones_periodo = ["Habitual", "Navidad", "Verano"]
             periodo_nuevo = st.selectbox("Planificación del trabajo", opciones_periodo,
