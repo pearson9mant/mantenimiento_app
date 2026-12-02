@@ -5,6 +5,7 @@ import streamlit as st
 import pandas as pd
 
 from modules.colegio_vivo import obtener_colegio_vivo
+from modules.ordenes import obtener_periodos_ot
 from modules.corazon_sistema import (
     buscar_antecedente_similar_corazon,
     construir_prioridades_globales,
@@ -690,6 +691,7 @@ def _mostrar_planta_seleccionada():
         )
         return True
 
+    periodos = obtener_periodos_ot()
     for ot in ordenes:
         numero_ot = str(
             ot.get("numero_ot")
@@ -719,6 +721,12 @@ def _mostrar_planta_seleccionada():
             st.markdown(
                 f"**{numero_ot} · {aula}**"
             )
+
+            periodo = str(periodos.get(ot.get("id")) or "Habitual").strip().lower()
+            if periodo == "navidad":
+                st.markdown(":blue[**🎄 NAVIDAD · Trabajo reservado para vacaciones**]")
+            elif periodo == "verano" or (periodo == "habitual" and str(ot.get("origen") or "").strip().upper() == "VERANO"):
+                st.markdown(":orange[**☀️ VERANO · Trabajo reservado para vacaciones**]")
 
             st.markdown(
                 descripcion or "Sin descripción."
