@@ -635,6 +635,29 @@ def mostrar_editor_ubicacion_ot_admin(
 # PANTALLA
 # =====================================================
 
+def generar_pdf_planificacion(filas, periodos, periodo, centro):
+    from io import BytesIO
+    from datetime import datetime
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, LongTable, TableStyle
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=landscape(A4), leftMargin=28, rightMargin=28, topMargin=30, bottomMargin=30)
+    styles = getSampleStyleSheet()
+    cell = ParagraphStyle("OTCell", parent=styles["Normal"], fontSize=8, leading=11)
+    def texto(v):
+        return Paragraph(escape(str(v or "-")).replace("\n", "<br/>"), cell)
+    datos = [[texto(v) for v in ("Nº OT", "Trabajo", "Ubicación", "Responsable", "Prioridad", "Estado", "Periodo")]]
+    for o in filas:
+        datos.append([texto(v) for v in (o[1], o[2], " · ".join(str(x or "-") for x in o[5:8]), o[10], o[9], o[3], periodos.get(o[0]) or "Habitual")])
+    tabla = LongTable(datos, colWidths=[100, 220, 145, 95, 55, 85, 65], repeatRows=1)
+    tabla.setStyle(TableStyle([("BACKGROUND", (0,0), (-1,0), colors.HexColor("#dbe5ef")), ("VALIGN", (0,0), (-1,-1), "TOP"), ("ROWBACKGROUNDS", (0,1), (-1,-1), [colors.white, colors.HexColor("#f1f5f9")]), ("LINEBELOW", (0,0), (-1,0), 0.6, colors.grey)]))
+    doc.build([Paragraph("Planificación de mantenimiento", styles["Title"]), Paragraph(escape(f"{periodo} · {centro} · {datetime.now():%d/%m/%Y} · {len(filas)} órdenes activas"), styles["Normal"]), Spacer(1,12), tabla])
+    return buffer.getvalue()
+
+
 def pantalla_ordenes():
     st.subheader("📋 Órdenes de trabajo")
 
@@ -1143,6 +1166,19 @@ def pantalla_ordenes():
                     if len(o) > 16 and (o[16] or "Interna") == filtro_tipo_orden
                 ]
 
+            filtro_periodo = "Todas"
+            filtro_centro = "Todos los centros"
+            if es_admin() and periodos_ot is not None:
+                fp, fc = st.columns(2)
+                with fp:
+                    filtro_periodo = st.selectbox("Planificación", ["Todas", "Habitual", "Navidad", "Verano"], key="filtro_periodo_admin")
+                with fc:
+                    filtro_centro = st.selectbox("Centro", ["Todos los centros"] + list(CENTROS), key="filtro_centro_plan_admin")
+                if filtro_periodo != "Todas":
+                    ordenes = [o for o in ordenes if (periodos_ot.get(o[0]) or "Habitual") == filtro_periodo]
+                if filtro_centro != "Todos los centros":
+                    ordenes = [o for o in ordenes if o[5] == filtro_centro]
+
             total_abiertas = len([o for o in ordenes if o[3] == "Abierta"])
             total_curso = len([o for o in ordenes if o[3] == "En curso"])
             total_material = len([o for o in ordenes if o[3] == "Pendiente material"])
@@ -1162,6 +1198,16 @@ def pantalla_ordenes():
                 ]
             elif filtro_estado != "Todas":
                 ordenes = [o for o in ordenes if o[3] == filtro_estado]
+
+            if es_admin() and periodos_ot is not None and ordenes:
+                if st.button("Preparar PDF de órdenes filtradas", key="preparar_pdf_plan_admin"):
+                    try:
+                        pdf = generar_pdf_planificacion(ordenes, periodos_ot, filtro_periodo, filtro_centro)
+                        st.download_button("Descargar PDF", pdf, file_name="planificacion_mantenimiento.pdf", mime="application/pdf", key="descargar_pdf_plan_admin")
+                    except ImportError:
+                        st.warning("Para generar PDF, instala reportlab en requirements.txt.")
+                    except Exception as exc:
+                        st.warning(f"No se pudo generar el PDF: {exc}")
 
             k1, k2, k3, k4, k5 = st.columns(5)
             k1.metric("Abiertas", total_abiertas)
@@ -1281,7 +1327,17 @@ def pantalla_ordenes():
                 else:
                     titulo = f"{icono_estado} {numero_ot} | {prioridad} | {centro or '-'} · {espacio or '-'}"
 
+                periodo_visible = (periodos_ot or {}).get(id_orden) or "Habitual"
+                if periodo_visible == "Navidad":
+                    titulo = "🎄 NAVIDAD | " + titulo
+                elif periodo_visible == "Verano":
+                    titulo = "☀️ VERANO | " + titulo
+
                 with st.expander(titulo, expanded=False):
+                    if periodo_visible == "Navidad":
+                        st.markdown(":blue[**🎄 Planificado para Navidad**]")
+                    elif periodo_visible == "Verano":
+                        st.markdown(":orange[**☀️ Planificado para Verano**]")
                     st.markdown(
                         f"**{numero_ot}** | {prioridad} | {area or '-'} | {origen_label}  \n"
                         f"{descripcion}  \n"
