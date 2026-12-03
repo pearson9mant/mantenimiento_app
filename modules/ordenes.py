@@ -2342,7 +2342,7 @@ def descripcion_ot_editable(numero_ot, origen, descripcion):
     origen = str(origen or "").strip().upper()
     numero = str(numero_ot or "").upper()
     texto = str(descripcion or "").upper()
-    return (origen in ("APP", "OUTLOOK", "PROFESORES", "EXTERNA", "VERANO", "EXT", "EMPRESA")
+    return (origen in ("APP", "OUTLOOK", "PROFESORES", "PROFESOR", "QR", "FORMULARIO QR", "EXTERNA", "VERANO", "EXT", "EMPRESA")
             and not numero.startswith(("LEG-", "PREV-"))
             and not any(m in texto for m in ("CORRECTIVO LEGIONELLA", "OT ORIGEN:", "[CORRECTIVA DESDE", "LEGIONELLA")))
 
