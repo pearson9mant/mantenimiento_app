@@ -358,6 +358,9 @@ def inicializar_db():
     for tabla in ("ordenes_trabajo", "historico_ordenes"):
         _add_column(cursor, tabla, "periodo_planificacion", "TEXT DEFAULT 'Habitual'")
 
+    for tabla in ("ordenes_trabajo", "historico_ordenes"):
+        _add_column(cursor, tabla, "descripcion_original", "TEXT")
+
     # TRAZABILIDAD DE COMPARTICIÓN DE OT
     _add_column(cursor, "ordenes_trabajo", "fecha_compartida", "TEXT")
     _add_column(cursor, "historico_ordenes", "fecha_compartida", "TEXT")
