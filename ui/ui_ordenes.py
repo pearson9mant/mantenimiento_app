@@ -25,6 +25,9 @@ from modules.ordenes import (
     obtener_detalle_orden_externa,
     guardar_foto_ot,
     obtener_fotos_ot,
+    descripcion_ot_editable,
+    obtener_descripciones_originales,
+    actualizar_descripcion_ot,
 )
 
 from modules.preventivo import (
@@ -658,6 +661,56 @@ def generar_pdf_planificacion(filas, periodos, periodo, centro):
     return buffer.getvalue()
 
 
+def _seleccion_pdf_ot(clave, ids, accion):
+    seleccion = set(st.session_state.get(clave, []))
+    if accion == "limpiar":
+        seleccion.clear()
+    elif accion == "marcar":
+        seleccion.update(ids)
+    else:
+        id_ot, widget = ids
+        if st.session_state.get(widget, False):
+            seleccion.add(id_ot)
+        else:
+            seleccion.discard(id_ot)
+    st.session_state[clave] = sorted(seleccion)
+
+
+def generar_pdf_seleccion_ot(filas, periodos):
+    from io import BytesIO
+    from datetime import datetime
+    from xml.sax.saxutils import escape
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, HRFlowable
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=38, rightMargin=38, topMargin=36, bottomMargin=42)
+    estilos = getSampleStyleSheet()
+    cuerpo = ParagraphStyle("DetalleOT", parent=estilos["Normal"], fontSize=10, leading=14, spaceAfter=5)
+    def texto(v):
+        return escape(str(v or "-")).replace("\n", "<br/>")
+    elementos = [Paragraph("Órdenes de mantenimiento seleccionadas", estilos["Title"]),
+                 Paragraph(f"Emisión: {datetime.now():%d/%m/%Y} · Total: {len(filas)} órdenes", cuerpo), Spacer(1, 12)]
+    for i, o in enumerate(filas, 1):
+        elementos.append(Paragraph(f"{i}. {texto(o[1])}", estilos["Heading2"]))
+        elementos.append(Paragraph("<b>Ubicación:</b> " + texto(" · ".join(str(x or "-") for x in o[5:8])), cuerpo))
+        elementos.append(Paragraph(f"<b>Operario:</b> {texto(o[10])} · <b>Prioridad:</b> {texto(o[9])} · <b>Estado:</b> {texto(o[3])}", cuerpo))
+        periodo = (periodos.get(o[0]) or "Habitual") if periodos is not None else "No disponible"
+        elementos.append(Paragraph(f"<b>Planificación:</b> {texto(periodo)} · <b>Fecha:</b> {texto(o[4])}", cuerpo))
+        elementos.append(Paragraph("<b>Trabajo:</b> " + texto(o[2]), cuerpo))
+        if len(o) > 17 and o[17]:
+            elementos.append(Paragraph("<b>Empresa:</b> " + texto(o[17]), cuerpo))
+        if len(o) > 25 and o[25]:
+            elementos.append(Paragraph("<b>Observaciones:</b> " + texto(o[25]), cuerpo))
+        elementos.extend([Spacer(1, 5), HRFlowable(width="100%", thickness=0.5, color=colors.lightgrey), Spacer(1, 5)])
+    def pie(canvas, doc):
+        canvas.setFont("Helvetica", 8)
+        canvas.drawRightString(A4[0]-38, 22, f"Página {doc.page}")
+    doc.build(elementos, onFirstPage=pie, onLaterPages=pie)
+    return buffer.getvalue()
+
+
 def pantalla_ordenes():
     st.subheader("📋 Órdenes de trabajo")
 
@@ -1079,6 +1132,10 @@ def pantalla_ordenes():
     elif seccion_ordenes == "📄 Activas":
         ordenes = obtener_ordenes()
         ordenes = filtrar_por_operario_obligatorio(ordenes)
+        if es_admin():
+            ordenes_pdf_base = {o[0]: o for o in ordenes}
+            clave_pdf = "seleccion_pdf_activas_" + usuario_actual().strip().lower()
+            st.session_state[clave_pdf] = sorted(set(st.session_state.get(clave_pdf, [])) & set(ordenes_pdf_base))
         # Leer los periodos una sola vez, sin cambiar las tuplas de OT.
         from modules.ordenes import obtener_periodos_ot, actualizar_periodo_ot
         try:
@@ -1218,12 +1275,38 @@ def pantalla_ordenes():
 
             st.markdown("---")
 
+        if es_admin():
+            seleccion_pdf = set(st.session_state[clave_pdf])
+            ids_visibles = {o[0] for o in ordenes}
+            st.markdown("### 📄 PDF de órdenes seleccionadas")
+            st.caption(f"{len(seleccion_pdf)} seleccionadas · {len(seleccion_pdf - ids_visibles)} fuera de los filtros actuales")
+            cp1, cp2 = st.columns(2)
+            cp1.button("Seleccionar todas las filtradas", key="pdf_marcar_activas", disabled=not ids_visibles,
+                       on_click=_seleccion_pdf_ot, args=(clave_pdf, ids_visibles, "marcar"))
+            cp2.button("Limpiar selección", key="pdf_limpiar_activas", disabled=not seleccion_pdf,
+                       on_click=_seleccion_pdf_ot, args=(clave_pdf, [], "limpiar"))
+            if seleccion_pdf:
+                filas_pdf = [o for id_ot, o in ordenes_pdf_base.items() if id_ot in seleccion_pdf]
+                with st.expander("Ver órdenes seleccionadas", expanded=False):
+                    for fila_pdf in filas_pdf:
+                        st.write(f"{fila_pdf[1]} · {fila_pdf[5]} · {fila_pdf[7]}")
+                if st.button(f"Preparar PDF ({len(filas_pdf)} órdenes)", key="pdf_preparar_seleccion_activas"):
+                    try:
+                        pdf_seleccion = generar_pdf_seleccion_ot(filas_pdf, periodos_ot)
+                        st.download_button("Descargar PDF seleccionado", pdf_seleccion,
+                                           file_name="ordenes_seleccionadas.pdf", mime="application/pdf",
+                                           key="pdf_descargar_seleccion_activas")
+                    except Exception as exc:
+                        st.warning(f"No se pudo generar el PDF: {exc}")
+            st.markdown("---")
+
         if not ordenes:
             if es_operario():
                 st.info("No tienes órdenes activas asignadas")
             else:
                 st.info("No hay órdenes activas")
         else:
+            originales_activas = obtener_descripciones_originales() if es_admin() else {}
             for o in ordenes:
                 observaciones_estado = ""
 
@@ -1333,6 +1416,12 @@ def pantalla_ordenes():
                 elif periodo_visible == "Verano":
                     titulo = "☀️ VERANO | " + titulo
 
+                if es_admin():
+                    clave_check_pdf = f"pdf_sel_activa_{clave_pdf}_{id_orden}"
+                    st.session_state[clave_check_pdf] = id_orden in st.session_state[clave_pdf]
+                    st.checkbox(f"Incluir {numero_ot} en PDF", key=clave_check_pdf,
+                                on_change=_seleccion_pdf_ot,
+                                args=(clave_pdf, (id_orden, clave_check_pdf), "individual"))
                 with st.expander(titulo, expanded=False):
                     if periodo_visible == "Navidad":
                         st.markdown(":blue[**🎄 Planificado para Navidad**]")
@@ -1346,6 +1435,23 @@ def pantalla_ordenes():
                         f"📌 Tipo solicitante: **{tipo_solicitante or '-'}**  \n"
                         f"🔧 Tipo orden: **{tipo_orden or 'Interna'}**"
                     )
+
+                    if es_admin():
+                        if id_orden in originales_activas:
+                            st.caption("Descripción original: " + str(originales_activas[id_orden] or ""))
+                        if descripcion_ot_editable(numero_ot, origen, descripcion) and str(estado or "").lower() not in ("cerrado", "finalizada", "finalizado"):
+                            if st.checkbox("✏️ Editar descripción", key=f"editar_desc_{id_orden}"):
+                                nueva_desc = st.text_area("Descripción técnica", value=descripcion or "", key=f"texto_desc_{id_orden}")
+                                if st.button("Guardar descripción", key=f"guardar_desc_{id_orden}"):
+                                    try:
+                                        if actualizar_descripcion_ot(id_orden, nueva_desc, descripcion):
+                                            limpiar_cache_streamlit()
+                                            st.session_state["recalcular_corazon"] = True
+                                            st.rerun()
+                                        else:
+                                            st.warning("La orden ha cambiado. Vuelve a abrirla.")
+                                    except ValueError as exc:
+                                        st.warning(str(exc))
 
                     if observaciones_estado:
                         st.info(f"📝 Observación estado: {observaciones_estado}")
@@ -1862,6 +1968,7 @@ def pantalla_ordenes():
             # Solo se borra la OT histórica; no se toca la planificación técnica.
             historicos_seleccionados = []
 
+            originales_hist = obtener_descripciones_originales(historico=True) if es_admin() else {}
             for h in historico:
                 observaciones_estado = ""
 
@@ -1970,6 +2077,9 @@ def pantalla_ordenes():
                             f"📌 Tipo solicitante: **{tipo_solicitante or '-'}**  \n"
                             f"🔧 Tipo orden: **{tipo_orden or 'Interna'}**"
                         )
+
+                        if es_admin() and id_orden in originales_hist:
+                            st.caption("Descripción original: " + str(originales_hist[id_orden] or ""))
 
                         if tipo_orden == "Externa":
                             st.info(
