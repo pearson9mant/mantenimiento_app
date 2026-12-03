@@ -676,7 +676,7 @@ def _seleccion_pdf_ot(clave, ids, accion):
     st.session_state[clave] = sorted(seleccion)
 
 
-def generar_pdf_seleccion_ot(filas, periodos):
+def generar_pdf_seleccion_ot(filas, periodos, titulo=""):
     from io import BytesIO
     from datetime import datetime
     from xml.sax.saxutils import escape
@@ -690,7 +690,7 @@ def generar_pdf_seleccion_ot(filas, periodos):
     cuerpo = ParagraphStyle("DetalleOT", parent=estilos["Normal"], fontSize=10, leading=14, spaceAfter=5)
     def texto(v):
         return escape(str(v or "-")).replace("\n", "<br/>")
-    elementos = [Paragraph("Órdenes de mantenimiento seleccionadas", estilos["Title"]),
+    elementos = [Paragraph(texto(str(titulo or "").strip() or "Órdenes de mantenimiento seleccionadas"), estilos["Title"]),
                  Paragraph(f"Emisión: {datetime.now():%d/%m/%Y} · Total: {len(filas)} órdenes", cuerpo), Spacer(1, 12)]
     for i, o in enumerate(filas, 1):
         elementos.append(Paragraph(f"{i}. {texto(o[1])}", estilos["Heading2"]))
@@ -1279,6 +1279,7 @@ def pantalla_ordenes():
             seleccion_pdf = set(st.session_state[clave_pdf])
             ids_visibles = {o[0] for o in ordenes}
             st.markdown("### 📄 PDF de órdenes seleccionadas")
+            titulo_pdf = st.text_input("Título del documento", placeholder="Órdenes de mantenimiento seleccionadas", key="titulo_pdf_activas_" + clave_pdf)
             st.caption(f"{len(seleccion_pdf)} seleccionadas · {len(seleccion_pdf - ids_visibles)} fuera de los filtros actuales")
             cp1, cp2 = st.columns(2)
             cp1.button("Seleccionar todas las filtradas", key="pdf_marcar_activas", disabled=not ids_visibles,
@@ -1292,7 +1293,7 @@ def pantalla_ordenes():
                         st.write(f"{fila_pdf[1]} · {fila_pdf[5]} · {fila_pdf[7]}")
                 if st.button(f"Preparar PDF ({len(filas_pdf)} órdenes)", key="pdf_preparar_seleccion_activas"):
                     try:
-                        pdf_seleccion = generar_pdf_seleccion_ot(filas_pdf, periodos_ot)
+                        pdf_seleccion = generar_pdf_seleccion_ot(filas_pdf, periodos_ot, titulo_pdf)
                         st.download_button("Descargar PDF seleccionado", pdf_seleccion,
                                            file_name="ordenes_seleccionadas.pdf", mime="application/pdf",
                                            key="pdf_descargar_seleccion_activas")
