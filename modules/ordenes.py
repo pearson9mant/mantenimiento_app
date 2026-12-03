@@ -73,6 +73,7 @@ def asegurar_columnas_observaciones_estado():
         ("foto", "TEXT"),
         ("fecha_compartida", "TEXT"),
         ("periodo_planificacion", "TEXT DEFAULT 'Habitual'"),
+        ("descripcion_original", "TEXT"),
 
         # GESTIONES EXTERNAS SIN PERDER EL OPERARIO TÉCNICO ORIGINAL
         ("gestor_externo", "TEXT"),
@@ -1518,7 +1519,7 @@ def finalizar_orden(id_orden, observaciones=""):
                    gestor_externo, fecha_envio_gestion_externa, motivo_gestion_externa,
                    origen_tabla, origen_id, id_punto_legionella, id_tarea_legionella,
                    id_preventivo, id_incidencia,
-                   planta, fecha_compartida, periodo_planificacion
+                   planta, fecha_compartida, periodo_planificacion, descripcion_original
             FROM ordenes_trabajo
             WHERE id = ?
         """), (id_orden,))
@@ -1544,7 +1545,7 @@ def finalizar_orden(id_orden, observaciones=""):
             gestor_externo, fecha_envio_gestion_externa, motivo_gestion_externa,
             origen_tabla, origen_id, id_punto_legionella, id_tarea_legionella,
             id_preventivo, id_incidencia,
-            planta, fecha_compartida, periodo_planificacion
+            planta, fecha_compartida, periodo_planificacion, descripcion_original
         ) = orden
 
         if tipo_orden == "Externa":
@@ -1590,9 +1591,9 @@ def finalizar_orden(id_orden, observaciones=""):
                 gestor_externo, fecha_envio_gestion_externa, motivo_gestion_externa,
                 origen_tabla, origen_id, id_punto_legionella,
                 id_tarea_legionella, id_preventivo, id_incidencia, planta,
-                fecha_compartida, periodo_planificacion
+                fecha_compartida, periodo_planificacion, descripcion_original
             )
-            VALUES (?, ?, 'Finalizada', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, 'Finalizada', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """), (
             numero_ot, descripcion, fecha_creacion,
             centro, edificio, espacio, area, prioridad, operario, origen,
@@ -1605,7 +1606,7 @@ def finalizar_orden(id_orden, observaciones=""):
             gestor_externo, fecha_envio_gestion_externa, motivo_gestion_externa,
             origen_tabla, origen_id, id_punto_legionella,
             id_tarea_legionella, id_preventivo, id_incidencia, planta,
-            fecha_compartida, periodo_planificacion
+            fecha_compartida, periodo_planificacion, descripcion_original
         ))
 
         id_preventivo_real = id_preventivo
@@ -2333,5 +2334,59 @@ def actualizar_periodo_ot(id_orden, periodo):
         ok = cur.rowcount == 1
         conn.commit()
         return ok
+    finally:
+        conn.close()
+
+def descripcion_ot_editable(numero_ot, origen, descripcion):
+    """Protege las órdenes automáticas y las referencias funcionales."""
+    origen = str(origen or "").strip().upper()
+    numero = str(numero_ot or "").upper()
+    texto = str(descripcion or "").upper()
+    return (origen in ("APP", "OUTLOOK", "PROFESORES", "EXTERNA", "VERANO", "EXT", "EMPRESA")
+            and not numero.startswith(("LEG-", "PREV-"))
+            and not any(m in texto for m in ("CORRECTIVO LEGIONELLA", "OT ORIGEN:", "[CORRECTIVA DESDE", "LEGIONELLA")))
+
+
+def obtener_descripciones_originales(historico=False):
+    asegurar_columnas_observaciones_estado()
+    tabla = "historico_ordenes" if historico else "ordenes_trabajo"
+    conn = conectar()
+    try:
+        cur = conn.cursor()
+        cur.execute(f"SELECT id, descripcion_original FROM {tabla} WHERE descripcion_original IS NOT NULL")
+        return dict(cur.fetchall())
+    finally:
+        conn.close()
+
+
+def actualizar_descripcion_ot(id_orden, descripcion_nueva, descripcion_esperada):
+    asegurar_columnas_observaciones_estado()
+    nueva = str(descripcion_nueva or "").strip()
+    if not nueva:
+        raise ValueError("La descripción no puede quedar vacía.")
+    conn = conectar()
+    try:
+        cur = conn.cursor()
+        cur.execute(_sql("SELECT numero_ot, origen, descripcion, estado FROM ordenes_trabajo WHERE id = ?"), (id_orden,))
+        fila = cur.fetchone()
+        if not fila or fila[2] != descripcion_esperada:
+            return False
+        numero, origen, anterior, estado = fila
+        if str(estado or "").lower() in ("cerrado", "finalizada", "finalizado"):
+            return False
+        if not descripcion_ot_editable(numero, origen, anterior):
+            raise ValueError("Esta orden tiene referencias técnicas protegidas.")
+        if nueva == anterior:
+            return True
+        cur.execute(_sql("""UPDATE ordenes_trabajo
+            SET descripcion_original = COALESCE(descripcion_original, descripcion, ''), descripcion = ?
+            WHERE id = ? AND COALESCE(descripcion, '') = ? AND COALESCE(estado, '') = ?"""),
+            (nueva, id_orden, anterior or "", estado or ""))
+        ok = cur.rowcount == 1
+        conn.commit()
+        return ok
+    except Exception:
+        conn.rollback()
+        raise
     finally:
         conn.close()
