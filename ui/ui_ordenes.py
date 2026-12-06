@@ -722,6 +722,7 @@ def pantalla_ordenes():
             "➕ Nueva orden",
             "📄 Activas",
             "🗂️ Histórico",
+            *(["📅 Planificación manual"] if es_admin() else []),
         ],
         horizontal=True,
         label_visibility="collapsed",
@@ -731,6 +732,14 @@ def pantalla_ordenes():
     # =====================================================
     # NUEVA ORDEN
     # =====================================================
+
+    if seccion_ordenes == "📅 Planificación manual" and es_admin():
+        try:
+            from ui.ui_planificacion_manual import pantalla_planificacion_manual
+            pantalla_planificacion_manual(filtrar_por_operario_obligatorio(obtener_ordenes()))
+        except Exception as exc:
+            st.warning(f"Planificación manual no disponible: {exc}")
+        return
 
     if seccion_ordenes == "➕ Nueva orden":
         tipo_nueva_orden = st.radio(
