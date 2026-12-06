@@ -5143,6 +5143,12 @@ def pantalla_legionella():
         except Exception:
             pass
 
+        # Vinculación manual de informes sustituidos; no modifica fechas ni PDFs.
+        try:
+            ejecutar("ALTER TABLE legionella_informes ADD COLUMN renovado_por INTEGER")
+        except Exception:
+            pass
+
         with st.expander("➕ Subir informe externo", expanded=True):
 
             col1, col2 = st.columns(2)
@@ -5332,7 +5338,8 @@ def pantalla_legionella():
                 pdf,
                 pdf_nombre,
                 proxima_fecha,
-                observaciones
+                observaciones,
+                renovado_por
             FROM legionella_informes
             ORDER BY fecha_informe DESC, id DESC
         """)
@@ -5354,6 +5361,13 @@ def pantalla_legionella():
                 )
             else:
                 df_inf["estado"] = "🟢 OK"
+
+            # Solo se oculta el vencimiento si el informe sustituto sigue existiendo.
+            informes_por_id = {int(r["id"]): r for _, r in df_inf.iterrows()}
+            for idx, informe in df_inf.iterrows():
+                enlace = informe.get("renovado_por")
+                if pd.notna(enlace) and int(enlace) in informes_por_id:
+                    df_inf.at[idx, "estado"] = "⚪ RENOVADO"
 
             st.dataframe(
                 df_inf[
@@ -5448,12 +5462,53 @@ def pantalla_legionella():
                     else:
                         st.warning(f"{titulo_pdf} — PDF no disponible.")
 
+                with col_pdf:
+                    st.caption(f"{row['estado']} · {row['centro']} · {row['edificio']} · {row['instalacion']} · {row['punto']} · Informe {row['numero_informe']}")
+                    id_actual = int(row["id"])
+                    enlace = row.get("renovado_por")
+                    if pd.notna(enlace):
+                        sustituto = informes_por_id.get(int(enlace))
+                        if sustituto is not None:
+                            st.caption(f"Renovado por: {sustituto['numero_informe']} · {sustituto['fecha_actuacion']} · {sustituto['punto']}")
+                        if st.button("Deshacer renovación", key=f"leg_desrenovar_{id_actual}"):
+                            ejecutar("UPDATE legionella_informes SET renovado_por = NULL WHERE id = ?", (id_actual,))
+                            st.rerun()
+                    else:
+                        fecha_anterior = pd.to_datetime(row["fecha_actuacion"], errors="coerce")
+                        candidatos = {}
+                        for id_nuevo, nuevo in informes_por_id.items():
+                            fecha_nueva = pd.to_datetime(nuevo["fecha_actuacion"], errors="coerce")
+                            if (id_nuevo != id_actual and pd.notna(fecha_anterior)
+                                and pd.notna(fecha_nueva) and fecha_nueva > fecha_anterior
+                                and all(str(nuevo[c]).strip().casefold() == str(row[c]).strip().casefold()
+                                        for c in ("centro", "instalacion", "tipo_informe"))
+                                and str(nuevo["resultado"]).strip() == "Correcto"
+                                and pd.notna(pd.to_datetime(nuevo["proxima_fecha"], errors="coerce"))):
+                                candidatos[id_nuevo] = nuevo
+                        if candidatos:
+                            with st.expander("Marcar como renovado", expanded=False):
+                                elegido = st.selectbox(
+                                    "Informe que sustituye al anterior",
+                                    [None] + list(candidatos),
+                                    format_func=lambda i: "Seleccionar informe" if i is None else
+                                        f"{candidatos[i]['numero_informe']} · {candidatos[i]['fecha_actuacion']} · {candidatos[i]['edificio']} · {candidatos[i]['punto']} · ID {i}",
+                                    key=f"leg_sustituto_{id_actual}",
+                                )
+                                confirma = st.checkbox("Confirmo que corresponde al mismo punto y control", key=f"leg_confirma_renov_{id_actual}")
+                                if st.button("Guardar renovación", key=f"leg_renovar_{id_actual}", disabled=elegido is None or not confirma):
+                                    ejecutar("UPDATE legionella_informes SET renovado_por = ? WHERE id = ? AND renovado_por IS NULL", (int(elegido), id_actual))
+                                    st.rerun()
+
                 with col_borrar:
                     if st.button(
                         "🗑️ Borrar",
                         key=f"borrar_informe_leg_{row['id']}"
                     ):
                         try:
+                            referencias = leer_df("SELECT id FROM legionella_informes WHERE renovado_por = ?", (int(row["id"]),))
+                            if not referencias.empty:
+                                st.warning("Deshaz primero las renovaciones vinculadas a este informe.")
+                                continue
                             ejecutar("""
                                 DELETE FROM legionella_informes
                                 WHERE id = ?
