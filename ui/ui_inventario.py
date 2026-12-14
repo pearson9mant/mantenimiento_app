@@ -79,6 +79,7 @@ def limpiar_formulario_crear_material():
         "crear_material_fecha_compra",
         "crear_material_referencia_factura",
         "crear_material_observaciones_coste",
+        "crear_material_link",
         "inv_mat_centro",
         "inv_mat_edificio",
         "inv_mat_ubicacion",
@@ -423,6 +424,8 @@ def pantalla_inventario():
                 key="crear_material_observaciones_coste"
             )
 
+            link_material = st.text_input("Enlace de compra", key="crear_material_link")
+
             centro = st.selectbox("Centro", CENTROS, key="inv_mat_centro")
             edificios = obtener_edificios(centro)
 
@@ -493,7 +496,8 @@ def pantalla_inventario():
                         coste_total=coste_total,
                         fecha_compra=fecha_compra,
                         referencia_factura=referencia_factura,
-                        observaciones_coste=observaciones_coste
+                        observaciones_coste=observaciones_coste,
+                        link_material=link_material
                     )
 
                     if isinstance(resultado, tuple):
@@ -580,13 +584,18 @@ def pantalla_inventario():
             f"se ignora mientras escribes."
         )
 
+    orden_fecha = st.selectbox("Orden por fecha de alta", ["Más recientes primero", "Más antiguos primero"], key="inv_orden_fecha")
+
     materiales = obtener_materiales_inventario_ligero(
         filtro_texto=filtro_texto,
         filtro_categoria=categoria_consulta,
         filtro_centro=filtro_centro,
         filtro_edificio=filtro_edificio,
-        incluir_inactivos=ver_inactivos
+        incluir_inactivos=ver_inactivos,
+        incluir_enlace=True
     )
+
+    materiales = sorted(materiales, key=lambda m: (str(m[12] or ""), m[0]), reverse=orden_fecha == "Más recientes primero")
 
     if solo_stock_bajo:
         materiales = [
@@ -623,7 +632,8 @@ def pantalla_inventario():
             "coste_total",
             "fecha_compra",
             "referencia_factura",
-            "observaciones_coste"
+            "observaciones_coste",
+            "link_material"
         ]
 
         material_dict = dict(zip(columnas, m))
@@ -694,6 +704,14 @@ def pantalla_inventario():
             st.markdown(f"**Stock:** {stock_actual} {unidad} · **Mínimo:** {stock_minimo} {unidad}")
             st.markdown(f"**Precio unitario:** {precio_unitario:.2f} € · **Coste inicial:** {coste_total:.2f} €")
             st.caption(f"🏢 {centro or '-'} · {edificio or '-'} · {ubicacion or '-'}")
+
+            enlace = str(material_dict.get("link_material") or "").strip()
+            if material_dict.get("fecha_alta"):
+                st.caption(f"Fecha de alta: {material_dict['fecha_alta']}")
+            if enlace.lower().startswith(("https://", "http://")):
+                st.link_button("🔗 Abrir enlace de compra", enlace)
+            elif enlace:
+                st.text(enlace)
 
             if proveedor:
                 st.caption(f"Proveedor: {proveedor}")
@@ -862,6 +880,8 @@ def pantalla_inventario():
                     key=f"abel_edit_proveedor_{codigo}"
                 )
 
+                nuevo_enlace = st.text_input("Enlace de compra", value=enlace, key=f"abel_edit_link_{codigo}")
+
                 nuevo_stock_minimo = st.number_input(
                     "Stock mínimo",
                     min_value=0.0,
@@ -971,7 +991,7 @@ def pantalla_inventario():
                                 )
                                 foto_data_nueva = nueva_foto.getvalue()
 
-                            actualizar_material_abel(
+                            ok_edicion, mensaje_edicion = actualizar_material_abel(
                                 codigo=codigo,
                                 material=nuevo_material,
                                 categoria=nueva_categoria,
@@ -981,13 +1001,15 @@ def pantalla_inventario():
                                 precio_unitario=nuevo_precio_unitario,
                                 observaciones=nuevas_observaciones,
                                 foto_nombre=foto_nombre_nueva,
-                                foto_data=foto_data_nueva
+                                foto_data=foto_data_nueva,
+                                link_material=nuevo_enlace
                             )
 
-                            st.success(
-                                "Material actualizado correctamente."
-                            )
-                            st.rerun()
+                            if ok_edicion:
+                                st.success(mensaje_edicion)
+                                st.rerun()
+                            else:
+                                st.error(mensaje_edicion)
 
             if puede_borrar_inventario():
                 if activo == 1:
