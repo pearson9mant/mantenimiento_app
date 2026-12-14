@@ -714,6 +714,8 @@ def asegurar_columnas_inventario():
         _add_columna_segura(cursor, "inventario", "referencia_factura", "TEXT")
         _add_columna_segura(cursor, "inventario", "observaciones_coste", "TEXT")
 
+        _add_columna_segura(cursor, "inventario", "link_material", "TEXT")
+
         # Datos ampliados de OT en historial de inventario
         _add_columna_segura(cursor, "movimientos_inventario", "descripcion_ot", "TEXT")
         _add_columna_segura(cursor, "movimientos_inventario", "centro_ot", "TEXT")
@@ -873,7 +875,8 @@ def crear_material_inventario(
     coste_total=0,
     fecha_compra="",
     referencia_factura="",
-    observaciones_coste=""
+    observaciones_coste="",
+    link_material=""
 ):
     asegurar_columnas_inventario()
 
@@ -920,12 +923,12 @@ def crear_material_inventario(
                 coste_total,
                 fecha_compra,
                 referencia_factura,
-                observaciones_coste
+                observaciones_coste, link_material
             )
             VALUES (
                 {p}, {p}, {p}, {p}, {p}, {p}, {p},
                 {p}, {p}, {p}, {p}, {p}, {p}, {p},
-                {p}, {p}, {p}, {p}, {p}, {p}, {p}
+                {p}, {p}, {p}, {p}, {p}, {p}, {p}, {p}
             )
         """, (
             codigo,
@@ -948,7 +951,8 @@ def crear_material_inventario(
             float(coste_total or 0),
             str(fecha_compra or "").strip(),
             str(referencia_factura or "").strip(),
-            str(observaciones_coste or "").strip()
+            str(observaciones_coste or "").strip(),
+            str(link_material or "").strip()
         ))
 
         conn.commit()
@@ -974,6 +978,7 @@ def obtener_o_crear_material_para_pedido(
     precio_unitario=None,
     unidad="ud",
     numero_pedido="",
+    link_material="",
 ):
     """
     Deja preparado en Inventario un material que se va a comprar.
@@ -1012,16 +1017,17 @@ def obtener_o_crear_material_para_pedido(
 
     if duplicado:
         codigo = str(duplicado.get("codigo") or "").strip()
-        if precio > 0 and codigo:
+        if codigo and (precio > 0 or str(link_material or "").strip()):
             conn = conectar()
             cursor = conn.cursor()
             p = _ph(conn)
             try:
                 cursor.execute(f"""
                     UPDATE inventario
-                    SET precio_unitario = {p}
+                    SET precio_unitario = CASE WHEN {p} > 0 THEN {p} ELSE precio_unitario END,
+                        link_material = COALESCE(NULLIF({p}, ''), link_material)
                     WHERE codigo = {p}
-                """, (precio, codigo))
+                """, (precio, precio, str(link_material or "").strip(), codigo))
                 conn.commit()
             except Exception:
                 conn.rollback()
@@ -1050,6 +1056,7 @@ def obtener_o_crear_material_para_pedido(
         observaciones=observacion,
         precio_unitario=precio,
         coste_total=0,
+        link_material=link_material,
     )
 
     if ok:
@@ -1172,7 +1179,8 @@ def obtener_materiales_inventario_ligero(
     filtro_categoria="Todas",
     filtro_centro="Todos",
     filtro_edificio="Todos",
-    incluir_inactivos=False
+    incluir_inactivos=False,
+    incluir_enlace=False
 ):
     """
     Listado ligero: misma búsqueda inteligente, sin descargar foto_data.
@@ -1196,6 +1204,9 @@ def obtener_materiales_inventario_ligero(
         FROM inventario
         WHERE 1=1
     """
+
+    if incluir_enlace:
+        sql = sql.replace("referencia_factura, observaciones_coste", "referencia_factura, observaciones_coste, link_material")
 
     params = []
 
@@ -1871,7 +1882,8 @@ def actualizar_material_abel(
     precio_unitario,
     observaciones,
     foto_nombre=None,
-    foto_data=None
+    foto_data=None,
+    link_material=None
 ):
     asegurar_columnas_inventario()
 
@@ -1936,6 +1948,10 @@ def actualizar_material_abel(
                 observaciones,
                 codigo
             ))
+
+        if link_material is not None:
+            cursor.execute(f"UPDATE inventario SET link_material = {p} WHERE codigo = {p}",
+                           (str(link_material).strip(), codigo))
 
         conn.commit()
         return True, "Material actualizado correctamente."
