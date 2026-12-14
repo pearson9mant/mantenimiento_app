@@ -593,6 +593,7 @@ def crear_pedido_material_multiple(
                         edificio=edificio,
                         precio_unitario=linea["precio_unitario"],
                         numero_pedido=numero_pedido,
+                        link_material=linea["link_material"],
                     )
                 )
 
